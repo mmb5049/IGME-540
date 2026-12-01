@@ -120,6 +120,22 @@ private:
 	// Sky
 	std::shared_ptr<Sky> sky;
 
+	// Shadow
+	Microsoft::WRL::ComPtr<ID3D11DepthStencilView> shadowDSV;
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shadowSRV;
+	Microsoft::WRL::ComPtr<ID3D11SamplerState> shadowSampler;
+	Microsoft::WRL::ComPtr<ID3D11RasterizerState> ShadowRasterizerState;
+	D3D11_RASTERIZER_DESC ShadowRasterizerDesc;
+	Microsoft::WRL::ComPtr<ID3D11VertexShader> shadowVertexShader;
+
+	DirectX::XMFLOAT4X4 lightViewMatrix;
+	DirectX::XMFLOAT4X4 lightProjectionMatrix;
+
+	unsigned int shadowMapResolution = 1024;
+
+	void CreateShadowMap();
+	void RenderShadowMap();
+
 	// Direct3D 11.1 context for binding buffer ranges
 
 	// Ring buffer tracking

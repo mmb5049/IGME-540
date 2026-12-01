@@ -8,6 +8,9 @@ struct VertexShaderExternalData
     DirectX::XMFLOAT4X4 ViewMatrix;
     DirectX::XMFLOAT4X4 ProjectionMatrix;
     DirectX::XMFLOAT4X4 WorldInvTransMatrix;
+
+    DirectX::XMFLOAT4X4 lightViewMatrix;
+    DirectX::XMFLOAT4X4 lightProjMatrix;
 };
 
 struct PixelShaderExternalData

@@ -182,6 +182,8 @@ Game::Game()
 			firstConstantBufferAllocation = true;
 		}
 	}
+
+	CreateShadowMap();
 }
 
 
@@ -225,7 +227,7 @@ void Game::LoadShaders()
 	Microsoft::WRL::ComPtr<ID3D11PixelShader> blendPixelShader = LoadPixelShader(FixPath(L"TextureBlendPS.cso").c_str());
 	Microsoft::WRL::ComPtr<ID3D11VertexShader> skyVertexShader = LoadVertexShader(FixPath(L"SkyVertexShader.cso").c_str());
 	Microsoft::WRL::ComPtr<ID3D11PixelShader> skyPixelShader = LoadPixelShader(FixPath(L"SkyPixelShader.cso").c_str());
-
+	shadowVertexShader = LoadVertexShader(FixPath(L"ShadowVertexShader.cso").c_str());
 
 	// Loading textures
 	DirectX::CreateWICTextureFromFile(
@@ -816,12 +818,19 @@ void Game::Update(float deltaTime, float totalTime)
 		}
 	}
 
+	ImGui::Image(
+		(ImTextureID)shadowSRV.Get(),
+		ImVec2(512, 512));
+
 
 
 	if (ImGui::Button("Show/Hide Demo Window"))
 	{
 		showDemo = !showDemo;
 	}
+
+	
+
 	ImGui::End();
 	ImGui::Begin("Camera");
 
@@ -857,6 +866,8 @@ void Game::Update(float deltaTime, float totalTime)
 		"Field of View: %.2f degrees",
 		XMConvertToDegrees(fov)
 	);
+
+	
 
 	ImGui::End();
 
@@ -905,6 +916,13 @@ void Game::Draw(float deltaTime, float totalTime)
 		Graphics::Context->ClearDepthStencilView(Graphics::DepthBufferDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 	}
 
+	// Render the shadow map before rendering anything to the screen
+	RenderShadowMap();
+
+	// Set the shadow map and shadow sampler for upcoming draws
+	Graphics::Context->PSSetShaderResources(4, 1, shadowSRV.GetAddressOf());
+	Graphics::Context->PSSetSamplers(1, 1, shadowSampler.GetAddressOf());
+
 
 	// Draw every entity
 	for (auto& entity : entities)
@@ -930,7 +948,8 @@ void Game::Draw(float deltaTime, float totalTime)
 		vsData.WorldInvTransMatrix = entity->GetTransform().GetWorldInverseTransposeMatrix();
 		vsData.ViewMatrix = cameras[activeCameraIndex]->GetViewMatrix();
 		vsData.ProjectionMatrix = cameras[activeCameraIndex]->GetProjectionMatrix();
-		
+		vsData.lightViewMatrix = lightViewMatrix;
+		vsData.lightProjMatrix = lightProjectionMatrix;
 
 		FillAndBindNextConstantBuffer(
 			&vsData,
@@ -989,7 +1008,8 @@ void Game::Draw(float deltaTime, float totalTime)
 		// Draw skybox
 		sky->Draw(cameras[activeCameraIndex]);
 	}
-
+	ID3D11ShaderResourceView* nullSRVs[16] = {};
+	Graphics::Context->PSSetShaderResources(0, 16, nullSRVs);
 	// Frame END
 	// - These should happen exactly ONCE PER FRAME
 	// - At the very end of the frame (after drawing *everything*)
@@ -1067,6 +1087,192 @@ Microsoft::WRL::ComPtr<ID3D11VertexShader> Game::LoadVertexShader(const wchar_t*
 		0,								// No classes in this shader
 		shader.GetAddressOf());			// Address of the ID3D11PixelShader pointer
 	return shader;
+}
+
+void Game::CreateShadowMap()
+{
+	// Create the shadow map texture
+	D3D11_TEXTURE2D_DESC shadowTextureDesc = {};
+
+	shadowTextureDesc.Width = shadowMapResolution;
+	shadowTextureDesc.Height = shadowMapResolution;
+	shadowTextureDesc.MipLevels = 1;
+	shadowTextureDesc.ArraySize = 1;
+
+	// Depth texture format
+	shadowTextureDesc.Format = DXGI_FORMAT_R32_TYPELESS;
+
+	shadowTextureDesc.SampleDesc.Count = 1;
+	shadowTextureDesc.SampleDesc.Quality = 0;
+
+	shadowTextureDesc.Usage = D3D11_USAGE_DEFAULT;
+
+	// Allow it to be used as both depth buffer and texture
+	shadowTextureDesc.BindFlags =
+		D3D11_BIND_DEPTH_STENCIL |
+		D3D11_BIND_SHADER_RESOURCE;
+
+	shadowTextureDesc.CPUAccessFlags = 0;
+	shadowTextureDesc.MiscFlags = 0;
+
+	Microsoft::WRL::ComPtr<ID3D11Texture2D> shadowTexture;
+
+	Graphics::Device->CreateTexture2D(
+		&shadowTextureDesc,
+		0,
+		shadowTexture.GetAddressOf());
+
+
+	// ------------------------------------------
+	// Depth Stencil View
+	// ------------------------------------------
+
+	D3D11_DEPTH_STENCIL_VIEW_DESC shadowDSVDesc = {};
+
+	shadowDSVDesc.Format = DXGI_FORMAT_D32_FLOAT;
+	shadowDSVDesc.ViewDimension =
+		D3D11_DSV_DIMENSION_TEXTURE2D;
+
+	shadowDSVDesc.Texture2D.MipSlice = 0;
+
+	Graphics::Device->CreateDepthStencilView(
+		shadowTexture.Get(),
+		&shadowDSVDesc,
+		shadowDSV.GetAddressOf());
+
+
+	// ------------------------------------------
+	// Shader Resource View
+	// ------------------------------------------
+
+	D3D11_SHADER_RESOURCE_VIEW_DESC shadowSRVDesc = {};
+
+	shadowSRVDesc.Format = DXGI_FORMAT_R32_FLOAT;
+
+	shadowSRVDesc.ViewDimension =
+		D3D11_SRV_DIMENSION_TEXTURE2D;
+
+	shadowSRVDesc.Texture2D.MostDetailedMip = 0;
+	shadowSRVDesc.Texture2D.MipLevels = 1;
+
+	Graphics::Device->CreateShaderResourceView(
+		shadowTexture.Get(),
+		&shadowSRVDesc,
+		shadowSRV.GetAddressOf());
+
+
+	D3D11_SAMPLER_DESC shadowSampDesc = {};
+	shadowSampDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_MIP_LINEAR; // COMPARISON filter!
+	shadowSampDesc.ComparisonFunc = D3D11_COMPARISON_LESS;
+	shadowSampDesc.AddressU = D3D11_TEXTURE_ADDRESS_BORDER;
+	shadowSampDesc.AddressV = D3D11_TEXTURE_ADDRESS_BORDER;
+	shadowSampDesc.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+	shadowSampDesc.BorderColor[0] = 1.0f;
+	shadowSampDesc.BorderColor[1] = 1.0f;
+	shadowSampDesc.BorderColor[2] = 1.0f;
+	shadowSampDesc.BorderColor[3] = 1.0f;
+	Graphics::Device->CreateSamplerState(&shadowSampDesc, shadowSampler.GetAddressOf());
+
+	// Create a rasterizer state - Note: Storing the description in the shadow UI options 
+	// so it can be regenerated via UI changes.
+	ShadowRasterizerDesc = {};
+	ShadowRasterizerDesc.FillMode = D3D11_FILL_SOLID;
+	ShadowRasterizerDesc.CullMode = D3D11_CULL_BACK;
+	ShadowRasterizerDesc.DepthClipEnable = false;
+	ShadowRasterizerDesc.DepthBias = 1000; // Multiplied by (smallest possible positive value storable in the depth buffer)
+	ShadowRasterizerDesc.DepthBiasClamp = 0.0f;
+	ShadowRasterizerDesc.SlopeScaledDepthBias = 5.0f;
+	Graphics::Device->CreateRasterizerState(&ShadowRasterizerDesc, ShadowRasterizerState.GetAddressOf());
+
+	float lightProjectionSize = 15.0f;
+
+	DirectX::XMFLOAT3 shadowLightDirection =
+		DirectX::XMFLOAT3(0.0f, -1.0f, 0.0f);
+
+	XMVECTOR lightDir = XMVector3Normalize(
+		XMLoadFloat3(&shadowLightDirection));
+
+	// Position the light camera behind the scene
+	XMVECTOR lightPosition = -lightDir * 20.0f;
+
+	// Avoid a parallel direction/up vector
+	XMVECTOR worldUp = XMVectorSet(0, 1, 0, 0);
+
+	if (abs(XMVectorGetY(lightDir)) > 0.99f)
+	{
+		worldUp = XMVectorSet(0, 0, 1, 0);
+	}
+
+	// Light's view matrix
+	XMMATRIX lightView = XMMatrixLookToLH(
+		lightPosition,
+		lightDir,
+		worldUp);
+
+	// Light's orthographic projection
+	XMMATRIX lightProjection = XMMatrixOrthographicLH(
+		lightProjectionSize,
+		lightProjectionSize,
+		1.0f,
+		100.0f);
+
+	// Store matrices for shaders
+	XMStoreFloat4x4(&lightViewMatrix, lightView);
+	XMStoreFloat4x4(&lightProjectionMatrix, lightProjection);
+}
+
+void Game::RenderShadowMap()
+{
+	// Initial pipeline setup - No RTV necessary - Clear shadow map
+	Graphics::Context->OMSetRenderTargets(0, 0, shadowDSV.Get());
+	Graphics::Context->ClearDepthStencilView(shadowDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+	Graphics::Context->RSSetState(ShadowRasterizerState.Get());
+
+	// Need to create a viewport that matches the shadow map resolution
+	D3D11_VIEWPORT viewport = {};
+	viewport.TopLeftX = 0.0f;
+	viewport.TopLeftY = 0.0f;
+	viewport.Width = (float)shadowMapResolution;
+	viewport.Height = (float)shadowMapResolution;
+	viewport.MinDepth = 0.0f;
+	viewport.MaxDepth = 1.0f;
+	Graphics::Context->RSSetViewports(1, &viewport);
+
+	// Turn on our shadow map Vertex Shader
+	// and turn OFF the pixel shader entirely
+	Graphics::Context->VSSetShader(shadowVertexShader.Get(), 0, 0);
+	Graphics::Context->PSSetShader(0, 0, 0); // No PS
+
+	struct ShadowVSData
+	{
+		XMFLOAT4X4 world;
+		XMFLOAT4X4 view;
+		XMFLOAT4X4 proj;
+	};
+
+	ShadowVSData vsData = {};
+	vsData.view = lightViewMatrix;
+	vsData.proj = lightProjectionMatrix;
+
+
+	// Loop and draw all entities
+	for (auto& e : entities)
+	{
+		// Update the world matrix and send to GPU
+		vsData.world = e->GetTransform().GetWorldMatrix();
+		FillAndBindNextConstantBuffer(&vsData, sizeof(ShadowVSData), D3D11_VERTEX_SHADER, 0);
+
+		// Draw the mesh
+		e->Draw();
+	}
+
+
+	// After rendering the shadow map, go back to the screen
+	Graphics::Context->OMSetRenderTargets(1, Graphics::BackBufferRTV.GetAddressOf(), Graphics::DepthBufferDSV.Get());
+	viewport.Width = (float)Window::Width();
+	viewport.Height = (float)Window::Height();
+	Graphics::Context->RSSetViewports(1, &viewport);
+	Graphics::Context->RSSetState(0);
 }
 
 void Game::FillAndBindNextConstantBuffer(const void* data, int dataSize, D3D11_SHADER_TYPE shaderType, int slot)
