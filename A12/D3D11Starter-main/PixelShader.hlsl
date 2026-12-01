@@ -5,8 +5,11 @@ Texture2D AlbedoTexture : register(t0);
 Texture2D NormalMap : register(t1);
 Texture2D RoughnessMap : register(t2);
 Texture2D MetalnessMap : register(t3);
+Texture2D ShadowMap : register(t4);
+
 
 SamplerState BasicSampler : register(s0);
+SamplerComparisonState ShadowSampler : register(s1);
 
 cbuffer externalData : register(b0)
 {
@@ -23,6 +26,38 @@ cbuffer externalData : register(b0)
 
     Light lights[6];
 }
+
+
+float CalculateShadow(float4 shadowMapPosition)
+{
+    // Convert from clip space to normalized device coordinates
+    float3 shadowCoords = shadowMapPosition.xyz /
+                          shadowMapPosition.w;
+
+    // Convert X and Y from [-1, 1] to [0, 1]
+    float2 shadowUV;
+    shadowUV.x = shadowCoords.x * 0.5f + 0.5f;
+    shadowUV.y = -shadowCoords.y * 0.5f + 0.5f;
+
+    // Pixels outside the shadow map are considered lit
+    if (shadowUV.x < 0.0f || shadowUV.x > 1.0f ||
+        shadowUV.y < 0.0f || shadowUV.y > 1.0f ||
+        shadowCoords.z < 0.0f || shadowCoords.z > 1.0f)
+    {
+        return 1.0f;
+    }
+
+    // Small depth bias to reduce shadow acne
+    float depth = shadowCoords.z - 0.001f;
+
+    // Compare the current pixel's depth against the shadow map
+    return ShadowMap.SampleCmpLevelZero(
+        ShadowSampler,
+        shadowUV,
+        depth
+    );
+}
+
 
 float4 main(VertexToPixel input) : SV_TARGET
 {
@@ -80,15 +115,27 @@ float4 main(VertexToPixel input) : SV_TARGET
     {
         if (lights[i].Type == LIGHT_TYPE_DIRECTIONAL)
         {
-            totalLight += CalculateDirectionalLight(
-                lights[i],
-                normal,
-                albedo,
-                roughness,
-                metalness,
-                input.worldPosition,
-                cameraPosition
-            );
+            if (lights[i].Type == LIGHT_TYPE_DIRECTIONAL)
+            {
+                float3 directionalContribution = CalculateDirectionalLight(
+                    lights[i],
+                    normal,
+                    albedo,
+                    roughness,
+                    metalness,
+                    input.worldPosition,
+                    cameraPosition
+                );
+
+                // Apply shadows only to the first directional light
+                if (i == 0)
+                {
+                    float shadow = CalculateShadow(input.shadowMapPosition);
+                    directionalContribution *= shadow;
+                }
+
+                totalLight += directionalContribution;
+            }
         }
         else if (lights[i].Type == LIGHT_TYPE_POINT)
         {
@@ -122,3 +169,4 @@ float4 main(VertexToPixel input) : SV_TARGET
         1.0f
     );
 }
+

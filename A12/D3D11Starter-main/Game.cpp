@@ -46,9 +46,9 @@ Game::Game()
 		
 	Light light1{};
 		light1.Type = LIGHT_TYPE_DIRECTIONAL;
-		light1.Direction = XMFLOAT3(0.0f, 0.5f, 0.0f);
+		light1.Direction = XMFLOAT3(0.0f, -0.5f, 0.0f);
 		light1.Color = XMFLOAT3(0.1f, 0.1f, 1.0f);
-		light1.Intensity = 0.5f;
+		light1.Intensity = 1.0f;
 
 		lights.push_back(light1);
 		
@@ -96,7 +96,7 @@ Game::Game()
 		light6.Range = 10.0f;
 		lights.push_back(light6);
 
-
+		
 	// Helper methods for loading shaders, creating some basic
 	// geometry to draw and some simple camera matrices.
 	//  - You'll be expanding and/or replacing these later
@@ -546,7 +546,7 @@ void Game::CreateGeometry()
 		meshes[0], materials[4]);
 
 	floor->GetTransform().SetPosition(
-		XMFLOAT3(0.0f, -10.0f, 0.0f));
+		XMFLOAT3(0.0f, -2.0f, 0.0f));
 
 	floor->GetTransform().SetScale(
 		XMFLOAT3(20.0f, 0.2f, 20.0f));
@@ -1184,7 +1184,7 @@ void Game::CreateShadowMap()
 	ShadowRasterizerDesc.SlopeScaledDepthBias = 5.0f;
 	Graphics::Device->CreateRasterizerState(&ShadowRasterizerDesc, ShadowRasterizerState.GetAddressOf());
 
-	float lightProjectionSize = 15.0f;
+	float lightProjectionSize = 30.0f;
 
 	DirectX::XMFLOAT3 shadowLightDirection =
 		DirectX::XMFLOAT3(0.0f, -1.0f, 0.0f);

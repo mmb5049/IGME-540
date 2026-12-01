@@ -4,12 +4,12 @@
 // Shared structure between vertex and pixel shaders
 struct VertexToPixel
 {
-	float4 screenPosition	: SV_POSITION;
-    float2 uv               : TEXCOORD;
-    float3 normal           : NORMAL;
-    float3 tangent			: TANGENT;
-    float3 worldPosition    : POSITION;
-
+	float4 screenPosition	    : SV_POSITION;
+    float2 uv                   : TEXCOORD;
+    float3 normal               : NORMAL;
+    float3 tangent			    : TANGENT;
+    float3 worldPosition        : POSITION;
+    float4 shadowMapPosition    : SHADOW_POSITION;
 };
 
 struct VertexShaderInput

@@ -6,7 +6,9 @@ cbuffer externalData : register(b0)
     matrix view;
     matrix projection;
     matrix worldInvTranspose;
-  
+    
+    matrix lightView;
+    matrix lightProjection;
 };
 
 
@@ -26,6 +28,8 @@ VertexToPixel main( VertexShaderInput input )
     output.normal = normalize(mul((float3x3) worldInvTranspose, input.normal));
     output.tangent = normalize(mul((float3x3) world, input.tangent));
     output.worldPosition = mul(world, float4(input.localPosition, 1.0f)).xyz;
+    matrix shadowWVP = mul(lightProjection, mul(lightView, world));
+    output.shadowMapPosition = mul(shadowWVP, float4(input.localPosition, 1.0f));
 
 	return output;
 }
