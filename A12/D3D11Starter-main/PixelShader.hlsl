@@ -39,13 +39,7 @@ float CalculateShadow(float4 shadowMapPosition)
     shadowUV.x = shadowCoords.x * 0.5f + 0.5f;
     shadowUV.y = -shadowCoords.y * 0.5f + 0.5f;
 
-    // Pixels outside the shadow map are considered lit
-    if (shadowUV.x < 0.0f || shadowUV.x > 1.0f ||
-        shadowUV.y < 0.0f || shadowUV.y > 1.0f ||
-        shadowCoords.z < 0.0f || shadowCoords.z > 1.0f)
-    {
-        return 1.0f;
-    }
+    
 
     // Small depth bias to reduce shadow acne
     float depth = shadowCoords.z - 0.001f;
@@ -115,27 +109,25 @@ float4 main(VertexToPixel input) : SV_TARGET
     {
         if (lights[i].Type == LIGHT_TYPE_DIRECTIONAL)
         {
-            if (lights[i].Type == LIGHT_TYPE_DIRECTIONAL)
+            float3 directionalContribution = CalculateDirectionalLight(
+                lights[i],
+                normal,
+                albedo,
+                roughness,
+                metalness,
+                input.worldPosition,
+                cameraPosition
+            );
+
+            // Apply shadows only to the first directional light
+            if (i == 0)
             {
-                float3 directionalContribution = CalculateDirectionalLight(
-                    lights[i],
-                    normal,
-                    albedo,
-                    roughness,
-                    metalness,
-                    input.worldPosition,
-                    cameraPosition
-                );
-
-                // Apply shadows only to the first directional light
-                if (i == 0)
-                {
-                    float shadow = CalculateShadow(input.shadowMapPosition);
-                    directionalContribution *= shadow;
-                }
-
-                totalLight += directionalContribution;
+                float shadow = CalculateShadow(input.shadowMapPosition);
+                directionalContribution *= shadow;
             }
+
+            totalLight += directionalContribution;
+            
         }
         else if (lights[i].Type == LIGHT_TYPE_POINT)
         {

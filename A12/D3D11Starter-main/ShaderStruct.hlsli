@@ -150,8 +150,7 @@ float3 CalculateDirectionalLight(
 
     float NdotL = saturate(dot(N, L));
 
-    if (NdotL <= 0.0f)
-        return float3(0.0f, 0.0f, 0.0f);
+
 
     // Specular color for this material
     float3 F0 = lerp(
@@ -206,8 +205,6 @@ float3 CalculatePointLight(
 
     float NdotL = saturate(dot(N, L));
 
-    if (NdotL <= 0.0f)
-        return float3(0.0f, 0.0f, 0.0f);
 
     // Specular color
     float3 F0 = lerp(
