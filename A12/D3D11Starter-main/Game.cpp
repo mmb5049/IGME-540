@@ -1172,7 +1172,7 @@ void Game::CreateShadowMap()
 	shadowSampDesc.BorderColor[3] = 1.0f;
 	Graphics::Device->CreateSamplerState(&shadowSampDesc, shadowSampler.GetAddressOf());
 
-	// Create a rasterizer state - Note: Storing the description in the shadow UI options 
+	// Create a rasterizer state
 	// so it can be regenerated via UI changes.
 	ShadowRasterizerDesc = {};
 	ShadowRasterizerDesc.FillMode = D3D11_FILL_SOLID;
